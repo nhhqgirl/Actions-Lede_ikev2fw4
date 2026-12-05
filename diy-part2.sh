@@ -8,7 +8,7 @@ LAN_IP="192.168.81.1"
 VPN_POOL="10.10.10.0/24"
 
 sed -i "s/192.168.1.1/${LAN_IP}/g" package/base-files/files/bin/config_generate
-sed -i "s/hostname='OpenWrt'/hostname='OpenWrt-ESXi'/" package/base-files/files/bin/config_generate
+sed -i "s/hostname='OpenWrt'/hostname='LEDE'/" package/base-files/files/bin/config_generate
 
 # 预置 network 配置 (lan: eth0-2 桥接, wan: eth3)
 mkdir -p files/etc/config
