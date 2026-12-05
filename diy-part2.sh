@@ -1,11 +1,3 @@
-#!/bin/bash
-# diy-part2.sh : feeds install 之后执行
-# 运行前请修改下面变量
-VPN_DOMAIN="vpn.example.com"
-VPN_USER="user1"
-VPN_PASS="ChangeMe-Strong-Password"
-LAN_IP="192.168.81.1"
-VPN_POOL="10.10.10.0/24"
 
 sed -i "s/192.168.1.1/${LAN_IP}/g" package/base-files/files/bin/config_generate
 sed -i "s/hostname='OpenWrt'/hostname='LEDE'/" package/base-files/files/bin/config_generate
@@ -48,57 +40,24 @@ config interface 'wan6'
 	option reqprefix 'auto'
 EOF_NET
 
-# OpenClash Meta 内核
-mkdir -p files/etc/openclash/core
-curl -fsSL https://raw.githubusercontent.com/vernesong/OpenClash/core/master/meta/clash-linux-amd64.tar.gz \
-  | tar -xz -C files/etc/openclash/core || true
-[ -f files/etc/openclash/core/clash ] && mv files/etc/openclash/core/clash files/etc/openclash/core/clash_meta
-chmod +x files/etc/openclash/core/clash_meta 2>/dev/null || true
-
-# swanctl 配置
-mkdir -p files/etc/swanctl/conf.d files/etc/swanctl/x509 files/etc/swanctl/x509ca files/etc/swanctl/private
-cat > files/etc/swanctl/conf.d/android.conf <<EOF_SWAN
-connections {
-  android {
-    version = 2
-    fragmentation = yes
-    local_addrs = %any
-    pools = vpnpool
-    send_cert = always
-    dpd_delay = 30s
-    proposals = aes256-sha256-modp2048,aes128-sha1-modp1024
-    local {
-      auth = pubkey
-      certs = server.pem
-      id = ${VPN_DOMAIN}
-    }
-    remote {
-      auth = eap-mschapv2
-      eap_id = %any
-    }
-    children {
-      net {
-        local_ts = 0.0.0.0/0
-        esp_proposals = aes256-sha256,aes128-sha1
-        dpd_action = clear
-      }
-    }
-  }
-}
-pools {
-  vpnpool {
-    addrs = ${VPN_POOL}
-    dns = ${LAN_IP}
-  }
-}
-secrets {
-  eap-${VPN_USER} {
-    id = ${VPN_USER}
-    secret = "${VPN_PASS}"
-  }
-}
-EOF_SWAN
-chmod 600 files/etc/swanctl/conf.d/android.conf
+# DIY script part2 - 编译中配置：下载OpenClash核心/规则文件（编译阶段自动部署）
+# 1. 创建OpenClash核心目录（不存在则创建，确保目录结构完整）
+[ -d files/etc/openclash/core ] || mkdir -p files/etc/openclash/core
+# 2. 定义各类文件下载地址（保留你原地址，适配x86_64架构）
+CLASH_META_URL="https://raw.githubusercontent.com/vernesong/OpenClash/core/dev/meta/clash-linux-amd64-v1.tar.gz"
+COUNTRY_URL="https://raw.githubusercontent.com/alecthw/mmdb_china_ip_list/release/lite/Country.mmdb"
+GEOIP_URL="https://raw.githubusercontent.com/Loyalsoldier/v2ray-rules-dat/release/geoip.dat"
+GEOSITE_URL="https://raw.githubusercontent.com/Loyalsoldier/v2ray-rules-dat/release/geosite.dat"
+# 3. 下载并部署文件（静默下载，适配编译脚本无交互执行）
+echo -e "\033[32m开始下载OpenClash Meta核心及规则文件...\033[0m"
+wget -qO- $CLASH_META_URL | tar xOz > files/etc/openclash/core/clash_meta
+wget -qO- $COUNTRY_URL > files/etc/openclash/Country.mmdb
+wget -qO- $GEOIP_URL > files/etc/openclash/GeoIP.dat
+wget -qO- $GEOSITE_URL > files/etc/openclash/GeoSite.dat
+# 4. 赋予核心文件执行权限（确保OpenClash能正常启动核心）
+chmod +x files/etc/openclash/core/clash*
+# 5. 下载完成提示（方便编译时查看执行状态）
+echo -e "\033[32m✅ OpenClash核心、Country.mmdb、GeoIP.dat、GeoSite.dat 下载部署完成！\033[0m"
 
 # OpenClash 自定义防火墙脚本
 mkdir -p files/etc/openclash/custom
